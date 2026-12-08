@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 
 abstract class DownloadJob(
@@ -29,6 +30,11 @@ abstract class DownloadJob(
     var activeDownloadScope: CoroutineScope? = null
     abstract fun getDestination(): DownloadDestination
     private val booted = suspendGuardedEntry()
+    private val completionStarted = AtomicBoolean(false)
+
+    protected fun resetCompletionGuard() {
+        completionStarted.set(false)
+    }
 
     protected val _status = MutableStateFlow<DownloadJobStatus>(DownloadJobStatus.IDLE)
     val status = _status.asStateFlow()
@@ -85,12 +91,17 @@ abstract class DownloadJob(
     }
 
     protected fun onDownloadFinished() {
+        if (!completionStarted.compareAndSet(false, true)) {
+            return
+        }
         scope.launch {
             try {
                 getDestination().onAllPartsCompleted {
                     _status.value = DownloadJobStatus.PreparingFile(it)
                 }
+                onAfterFileSavedAndBeforeComplete()
             } catch (e: Exception) {
+                completionStarted.set(false)
                 pause(e)
                 return@launch
             }
@@ -103,6 +114,8 @@ abstract class DownloadJob(
             downloadManager.onDownloadFinished(downloadItem)
         }
     }
+
+    protected open suspend fun onAfterFileSavedAndBeforeComplete() {}
 
     open fun onDownloadFinishedBeforeSave() {}
     abstract fun getDownloadedSize(): Long

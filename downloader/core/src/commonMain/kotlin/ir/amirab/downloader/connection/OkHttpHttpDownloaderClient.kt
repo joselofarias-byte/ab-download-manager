@@ -6,9 +6,12 @@ import ir.amirab.downloader.downloaditem.http.IHttpBasedDownloadCredentials
 import ir.amirab.downloader.downloaditem.http.IHttpDownloadCredentials
 import ir.amirab.downloader.utils.await
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
+import java.util.concurrent.TimeUnit
 
 class OkHttpHttpDownloaderClient(
     private val okHttpClient: OkHttpClient,
@@ -189,5 +192,30 @@ class OkHttpHttpDownloaderClient(
             contentLength = body.contentLength(),
             responseInfo = createFileInfo(response)
         )
+    }
+
+    override suspend fun postJson(
+        url: String,
+        jsonBody: String,
+        headers: Map<String, String>,
+    ): Int {
+        val noRedirectClient = okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Accept", "application/json")
+            .apply {
+                headers.forEach { (k, v) -> header(k, v) }
+            }
+            .build()
+        return noRedirectClient.newCall(request).await().use { response ->
+            response.code
+        }
     }
 }

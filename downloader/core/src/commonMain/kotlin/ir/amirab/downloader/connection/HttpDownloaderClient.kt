@@ -56,6 +56,14 @@ abstract class HttpDownloaderClient {
         }
     }
 
+    open suspend fun postJson(
+        url: String,
+        jsonBody: String,
+        headers: Map<String, String> = emptyMap(),
+    ): Int {
+        throw UnsupportedOperationException("postJson is not implemented by ${this::class.simpleName}")
+    }
+
     suspend fun test(credentials: IHttpDownloadCredentials): HttpResponseInfo {
         try {
             val rangeStart = 0L
