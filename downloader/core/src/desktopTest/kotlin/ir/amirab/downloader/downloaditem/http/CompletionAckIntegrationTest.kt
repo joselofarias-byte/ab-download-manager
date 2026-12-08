@@ -553,7 +553,7 @@ class CompletionAckIntegrationTest {
         val payload = Random(314).nextBytes(512 * 1024 + 9)
         val expectedSha = sha256Hex(payload)
         val token = "tok_retry_1234567890abcdef"
-        val headCount = AtomicInteger(0)
+        val probeCount = AtomicInteger(0)
         val ackBodies = CopyOnWriteArrayList<String>()
 
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 32)
@@ -561,21 +561,19 @@ class CompletionAckIntegrationTest {
         val executor = Executors.newFixedThreadPool(16)
         server.executor = executor
         server.createContext("/d/") { ex ->
-            if (ex.requestMethod.equals("HEAD", ignoreCase = true)) {
-                val n = headCount.incrementAndGet()
-                // First probeOnce calls HEAD(0..255) + HEAD(null) -> attempts 1..2 return 404
-                // Second probeOnce calls HEAD(0..255) + HEAD(null) -> attempts 3..4 return 503
-                // Third probeOnce attempt 5+ succeeds with 206 + metadata
-                if (n <= 2) {
-                    ex.sendResponseHeaders(404, -1)
-                    ex.close()
-                    return@createContext
-                }
-                if (n <= 4) {
-                    ex.sendResponseHeaders(503, -1)
-                    ex.close()
-                    return@createContext
-                }
+            val n = probeCount.incrementAndGet()
+            // First probeOnce calls GET(0..255) + GET(null) -> attempts 1..2 return 404
+            // Second probeOnce calls GET(0..255) + GET(null) -> attempts 3..4 return 503
+            // Third probeOnce attempt 5+ succeeds with 206 + metadata
+            if (n <= 2) {
+                ex.sendResponseHeaders(404, -1)
+                ex.close()
+                return@createContext
+            }
+            if (n <= 4) {
+                ex.sendResponseHeaders(503, -1)
+                ex.close()
+                return@createContext
             }
             val rangeHdr = ex.requestHeaders.getFirst("Range")
             var start = 0
@@ -639,7 +637,7 @@ class CompletionAckIntegrationTest {
             dm.resume(id, EmptyContext)
             withTimeout(15_000) { completed.await() }
             collector.cancel()
-            assertTrue("Expected >= 5 HEAD probes across transient 404/503, got ${headCount.get()}", headCount.get() >= 5)
+            assertTrue("Expected >= 5 HTTP requests across transient 404/503 probes + download, got ${probeCount.get()}", probeCount.get() >= 5)
             assertEquals(listOf("""{"sha256":"$expectedSha","size":${payload.size}}"""), ackBodies.toList())
             assertEquals(expectedSha, sha256Hex(File(outDir, "prop.apk").readBytes()))
         } finally {
