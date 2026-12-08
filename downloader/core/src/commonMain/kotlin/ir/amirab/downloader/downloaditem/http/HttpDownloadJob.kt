@@ -724,6 +724,7 @@ class HttpDownloadJob(
 
     override suspend fun onAfterFileSavedAndBeforeComplete() {
         getDestination().flush()
+        val userChecksum = CoreHashUtil.parseChecksumString(downloadItem.fileChecksum)
         val expectedSha256 = downloadItem.serverSha256
             ?: CompletionAckValidator.extractSha256FromChecksumString(downloadItem.fileChecksum)
         val ackUrl = CompletionAckValidator.validateAckUrl(
@@ -731,7 +732,7 @@ class HttpDownloadJob(
             candidateAckUrl = downloadItem.completionAckUrl,
             allowLoopbackHttp = CompletionAckValidator.allowLoopbackHttpForTests,
         )
-        if (expectedSha256 == null && ackUrl == null) {
+        if (expectedSha256 == null && ackUrl == null && userChecksum == null) {
             return
         }
         val (actualSha256, actualSize) = withContext(Dispatchers.IO) {
@@ -745,7 +746,27 @@ class HttpDownloadJob(
                     "Downloaded file size mismatch: expected=${downloadItem.contentLength} actual=$size"
                 )
             }
-            val digest = CompletionAckValidator.sha256OfFile(outputFile)
+            if (userChecksum != null && userChecksum.first != "SHA-256") {
+                val actualUserDigest = try {
+                    CoreHashUtil.fileHash(userChecksum.first, outputFile) { percent ->
+                        _status.value = DownloadJobStatus.PreparingFile(percent)
+                    }
+                } catch (e: Exception) {
+                    throw ChecksumMismatchException(
+                        "Failed to compute ${userChecksum.first} checksum: ${e.message ?: e::class.simpleName}"
+                    )
+                }
+                if (!actualUserDigest.equals(userChecksum.second, ignoreCase = true)) {
+                    throw ChecksumMismatchException(userChecksum.second.lowercase(), actualUserDigest)
+                }
+            }
+            val digest = if (expectedSha256 != null || ackUrl != null) {
+                CompletionAckValidator.sha256OfFile(outputFile) { percent ->
+                    _status.value = DownloadJobStatus.PreparingFile(percent)
+                }
+            } else {
+                ""
+            }
             digest to size
         }
         if (expectedSha256 != null && !actualSha256.equals(expectedSha256, ignoreCase = true)) {

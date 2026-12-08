@@ -1,15 +1,14 @@
 package ir.amirab.downloader.downloaditem.http
 
+import ir.amirab.downloader.utils.CoreHashUtil
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
-import java.security.MessageDigest
 
 object CompletionAckValidator {
     @Volatile
     internal var allowLoopbackHttpForTests: Boolean = false
 
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
-    private val CHECKSUM_PREFIX_REGEX = Regex("^(?:sha-?256):([0-9a-fA-F]{64})$", RegexOption.IGNORE_CASE)
     private val ACK_TOKEN_REGEX = Regex("^[A-Za-z0-9_-]{16,128}$")
 
     fun extractExpectedSha256(headers: Map<String, String>): String? {
@@ -20,9 +19,9 @@ object CompletionAckValidator {
     }
 
     fun extractSha256FromChecksumString(checksum: String?): String? {
-        val raw = checksum?.trim() ?: return null
-        val match = CHECKSUM_PREFIX_REGEX.matchEntire(raw) ?: return null
-        return match.groupValues[1].lowercase()
+        val (algorithm, value) = CoreHashUtil.parseChecksumString(checksum) ?: return null
+        if (algorithm != "SHA-256") return null
+        return value.takeIf { SHA256_REGEX.matches(it) }?.lowercase()
     }
 
     fun validateAckUrl(
@@ -53,17 +52,15 @@ object CompletionAckValidator {
         return ack.toString()
     }
 
-    fun sha256OfFile(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(65536)
-        file.inputStream().use { input ->
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+    fun sha256OfFile(
+        file: File,
+        onNewPercent: (Int) -> Unit = {},
+    ): String {
+        return CoreHashUtil.fileHash(
+            algorithm = "SHA-256",
+            file = file,
+            onNewPercent = onNewPercent,
+        )
     }
 
     fun buildAckPayload(sha256: String, size: Long): String {

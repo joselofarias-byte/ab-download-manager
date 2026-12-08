@@ -1,9 +1,8 @@
 package com.abdownloadmanager.shared.util
 
-import ir.amirab.downloader.utils.calcPercent
+import ir.amirab.downloader.utils.CoreHashUtil
 import java.io.File
 import java.io.InputStream
-import java.security.MessageDigest
 
 sealed class FileChecksumAlgorithm(
     val algorithm: String,
@@ -61,8 +60,8 @@ data class FileChecksum(
     }
 
     override fun hashCode(): Int {
-        var result = algorithm.hashCode()
-        result = 31 * result + value.hashCode()
+        var result = algorithm.lowercase().hashCode()
+        result = 31 * result + value.lowercase().hashCode()
         return result
     }
 }
@@ -74,28 +73,12 @@ object HashUtil {
         size: Long,
         onNewPercent: (Int) -> Unit,
     ): String {
-        val messageDigest = MessageDigest.getInstance(algorithm)
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var processedBytes = 0L
-        var lastPercent = 0
-        while (true) {
-            val readCount = inputStream.read(buffer)
-            if (readCount == -1) {
-                break
-            }
-            messageDigest.update(buffer, 0, readCount)
-            processedBytes += readCount
-            val newPercent = calcPercent(processedBytes, size)
-            if (newPercent != lastPercent) {
-                onNewPercent(newPercent)
-                lastPercent = newPercent
-            }
-        }
-        return messageDigest
-            .digest()
-            .joinToString("") {
-                "%02x".format(it)
-            }
+        return CoreHashUtil.hash(
+            algorithm = algorithm,
+            inputStream = inputStream,
+            size = size,
+            onNewPercent = onNewPercent,
+        )
     }
 
     fun fileHash(
@@ -103,14 +86,10 @@ object HashUtil {
         file: File,
         onNewPercent: (Int) -> Unit
     ): String {
-        val fileSize = file.length()
-        return file.inputStream().use {
-            hash(
-                algorithm = algorithm,
-                inputStream = it,
-                size = fileSize,
-                onNewPercent = onNewPercent
-            )
-        }
+        return CoreHashUtil.fileHash(
+            algorithm = algorithm,
+            file = file,
+            onNewPercent = onNewPercent,
+        )
     }
 }
