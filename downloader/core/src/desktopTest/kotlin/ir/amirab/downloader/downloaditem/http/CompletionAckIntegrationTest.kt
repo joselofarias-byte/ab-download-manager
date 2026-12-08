@@ -6,6 +6,7 @@ import ir.amirab.downloader.DownloadManagerEvents
 import ir.amirab.downloader.DownloadSettings
 import ir.amirab.downloader.DownloaderRegistry
 import ir.amirab.downloader.NewDownloadItemProps
+import ir.amirab.downloader.connection.HttpDownloaderClient
 import ir.amirab.downloader.connection.OkHttpHttpDownloaderClient
 import ir.amirab.downloader.connection.UserAgentProvider
 import ir.amirab.downloader.connection.proxy.AutoConfigurableProxyProvider
@@ -17,6 +18,7 @@ import ir.amirab.downloader.db.PartListFileStorage
 import ir.amirab.downloader.db.TransactionalFileSaver
 import ir.amirab.downloader.downloaditem.DownloadStatus
 import ir.amirab.downloader.downloaditem.EmptyContext
+import ir.amirab.downloader.utils.CoreHashUtil
 import ir.amirab.downloader.utils.EmptyFileCreator
 import ir.amirab.downloader.utils.IDiskStat
 import ir.amirab.downloader.utils.OnDuplicateStrategy
@@ -60,11 +62,15 @@ class CompletionAckIntegrationTest {
     fun setUp() {
         tempDir = Files.createTempDirectory("abdm-ack-test").toFile()
         CompletionAckValidator.allowLoopbackHttpForTests = true
+        HttpDownloaderClient.allowLoopbackHttpPropagationRetryForTests = true
+        HttpDownloaderClient.initialPropagationBackoffMs = longArrayOf(400L, 800L, 1200L, 1600L)
     }
 
     @After
     fun tearDown() {
         CompletionAckValidator.allowLoopbackHttpForTests = false
+        HttpDownloaderClient.allowLoopbackHttpPropagationRetryForTests = false
+        HttpDownloaderClient.initialPropagationBackoffMs = longArrayOf(400L, 800L, 1200L, 1600L)
         tempDir.deleteRecursively()
     }
 
@@ -514,6 +520,177 @@ class CompletionAckIntegrationTest {
             collector.cancel()
             assertEquals(listOf("""{"sha256":"$expectedSha","size":${payload.size}}"""), ackBodies.toList())
             assertEquals(expectedSha, sha256Hex(File(outDir, "resume.apk").readBytes()))
+        } finally {
+            server.stop(0)
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun coreChecksumEngineNormalizesAlgorithmsAndReportsProgress() {
+        val sampleFile = File(tempDir, "sample.bin")
+        val payload = Random(2026).nextBytes(256 * 1024 + 19)
+        sampleFile.writeBytes(payload)
+        val expectedSha256 = sha256Hex(payload)
+        val expectedSha512 = MessageDigest.getInstance("SHA-512")
+            .digest(payload)
+            .joinToString("") { "%02x".format(it) }
+
+        val percents = mutableListOf<Int>()
+        val computed = CoreHashUtil.fileHash("SHA-256", sampleFile) { percents += it }
+        assertEquals(expectedSha256, computed)
+        assertTrue("Expected monotonic progress updates ending at 100", percents.lastOrNull() == 100)
+
+        assertEquals("SHA-256" to expectedSha256, CoreHashUtil.parseChecksumString("sha256:${expectedSha256.uppercase()}".lowercase()))
+        assertEquals("SHA-512" to expectedSha512, CoreHashUtil.parseChecksumString("sha512:$expectedSha512"))
+        assertEquals(expectedSha256, CompletionAckValidator.extractSha256FromChecksumString("sha256:${expectedSha256.uppercase()}"))
+        assertNull(CompletionAckValidator.extractSha256FromChecksumString("SHA-512:$expectedSha512"))
+    }
+
+    @Test
+    fun initialRoutePropagationRetriesSucceedAfterTransient404And503() = runBlocking {
+        HttpDownloaderClient.initialPropagationBackoffMs = longArrayOf(25L, 25L, 25L, 25L)
+        val payload = Random(314).nextBytes(512 * 1024 + 9)
+        val expectedSha = sha256Hex(payload)
+        val token = "tok_retry_1234567890abcdef"
+        val headCount = AtomicInteger(0)
+        val ackBodies = CopyOnWriteArrayList<String>()
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 32)
+        val port = server.address.port
+        val executor = Executors.newFixedThreadPool(16)
+        server.executor = executor
+        server.createContext("/d/") { ex ->
+            if (ex.requestMethod.equals("HEAD", ignoreCase = true)) {
+                val n = headCount.incrementAndGet()
+                // First probeOnce calls HEAD(0..255) + HEAD(null) -> attempts 1..2 return 404
+                // Second probeOnce calls HEAD(0..255) + HEAD(null) -> attempts 3..4 return 503
+                // Third probeOnce attempt 5+ succeeds with 206 + metadata
+                if (n <= 2) {
+                    ex.sendResponseHeaders(404, -1)
+                    ex.close()
+                    return@createContext
+                }
+                if (n <= 4) {
+                    ex.sendResponseHeaders(503, -1)
+                    ex.close()
+                    return@createContext
+                }
+            }
+            val rangeHdr = ex.requestHeaders.getFirst("Range")
+            var start = 0
+            var end = payload.size - 1
+            var status = 200
+            if (rangeHdr != null && rangeHdr.startsWith("bytes=")) {
+                val parts = rangeHdr.removePrefix("bytes=").split("-", limit = 2)
+                start = parts[0].toInt()
+                end = if (parts.size > 1 && parts[1].isNotEmpty()) minOf(end, parts[1].toInt()) else end
+                status = 206
+                ex.responseHeaders.add("Content-Range", "bytes $start-$end/${payload.size}")
+            }
+            val len = end - start + 1
+            ex.responseHeaders.add("Accept-Ranges", "bytes")
+            ex.responseHeaders.add("X-Jolufa-SHA256", expectedSha)
+            ex.responseHeaders.add("X-Jolufa-Ack", "http://127.0.0.1:$port/ack/$token")
+            if (ex.requestMethod.equals("HEAD", ignoreCase = true)) {
+                ex.responseHeaders.add("Content-Length", len.toString())
+                ex.sendResponseHeaders(status, -1)
+            } else {
+                ex.sendResponseHeaders(status, len.toLong())
+                ex.responseBody.use { it.write(payload, start, len) }
+            }
+            ex.close()
+        }
+        server.createContext("/ack/") { ex ->
+            ackBodies.add(ex.requestBody.readBytes().toString(Charsets.UTF_8))
+            val resp = """{"closed":true,"edge_pending":false}""".toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+            ex.close()
+        }
+        server.start()
+
+        val dm = createDownloadManager(defaultThreads = 8)
+        try {
+            val outDir = File(tempDir, "out-propagation").apply { mkdirs() }
+            val completed = CompletableDeferred<Unit>()
+            val collector = launch(Dispatchers.Default) {
+                dm.listOfJobsEvents
+                    .filter { it is DownloadManagerEvents.OnJobCompleted || it is DownloadManagerEvents.OnJobCanceled }
+                    .first().let { event ->
+                        if (event is DownloadManagerEvents.OnJobCompleted) completed.complete(Unit)
+                        else completed.completeExceptionally((event as DownloadManagerEvents.OnJobCanceled).e)
+                    }
+            }
+            val id = dm.addDownload(
+                NewDownloadItemProps(
+                    downloadItem = HttpDownloadItem(
+                        id = -1,
+                        link = "http://127.0.0.1:$port/d/$token/prop.apk",
+                        folder = outDir.absolutePath,
+                        name = "prop.apk",
+                    ),
+                    extraConfig = null,
+                    onDuplicateStrategy = OnDuplicateStrategy.OverrideDownload,
+                    context = EmptyContext,
+                )
+            )
+            dm.resume(id, EmptyContext)
+            withTimeout(15_000) { completed.await() }
+            collector.cancel()
+            assertTrue("Expected >= 5 HEAD probes across transient 404/503, got ${headCount.get()}", headCount.get() >= 5)
+            assertEquals(listOf("""{"sha256":"$expectedSha","size":${payload.size}}"""), ackBodies.toList())
+            assertEquals(expectedSha, sha256Hex(File(outDir, "prop.apk").readBytes()))
+        } finally {
+            server.stop(0)
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun nonRetryable403StopsImmediatelyAndPersistent404IsBounded() = runBlocking {
+        HttpDownloaderClient.initialPropagationBackoffMs = longArrayOf(15L, 15L, 15L, 15L)
+        val probe403Count = AtomicInteger(0)
+        val probe404Count = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 16)
+        val port = server.address.port
+        val executor = Executors.newFixedThreadPool(4)
+        server.executor = executor
+        server.createContext("/forbidden") { ex ->
+            probe403Count.incrementAndGet()
+            ex.sendResponseHeaders(403, -1)
+            ex.close()
+        }
+        server.createContext("/always404") { ex ->
+            probe404Count.incrementAndGet()
+            ex.sendResponseHeaders(404, -1)
+            ex.close()
+        }
+        server.start()
+        try {
+            val client = OkHttpHttpDownloaderClient(
+                okHttpClient = OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1)).build(),
+                customUserAgentProvider = object : UserAgentProvider {
+                    override fun getUserAgent(): String? = null
+                },
+                proxyStrategyProvider = object : ProxyStrategyProvider {
+                    override fun getProxyStrategyFor(url: String): ProxyStrategy = ProxyStrategy.Direct
+                },
+                systemProxySelectorProvider = object : SystemProxySelectorProvider {
+                    override fun getSystemProxySelector(): ProxySelector? = null
+                },
+                autoConfigurableProxyProvider = AutoConfigurableProxyProvider.NoOp(),
+            )
+            val r403 = client.test(HttpDownloadCredentials(link = "http://127.0.0.1:$port/forbidden"))
+            assertEquals(403, r403.statusCode)
+            // Single probeOnce (range HEAD + un-ranged HEAD) -> 2 calls, zero propagation retries
+            assertEquals(2, probe403Count.get())
+
+            val r404 = client.test(HttpDownloadCredentials(link = "http://127.0.0.1:$port/always404"))
+            assertEquals(404, r404.statusCode)
+            // 1 initial + 4 bounded retries = 5 probeOnce calls * 2 HEADs = 10 max calls
+            assertEquals(10, probe404Count.get())
         } finally {
             server.stop(0)
             executor.shutdownNow()
