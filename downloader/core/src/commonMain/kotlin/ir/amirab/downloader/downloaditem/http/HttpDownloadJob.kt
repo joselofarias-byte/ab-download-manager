@@ -167,7 +167,7 @@ class HttpDownloadJob(
                 onDownloadFinished()
                 return@launch
             }
-            onDownloadResuming()
+            onDownloadResuming(isInFirstResume)
             try {
                 fetchDownloadInfoAndValidate()
                 createPartsIfNotCreated()
@@ -571,21 +571,19 @@ class HttpDownloadJob(
     }
 
 
-    @Synchronized
     private fun createPartDownloaderList() {
         synchronized(partDownloaderList) {
-            //        thisLogger().info("create part downloaders")
             parts.forEach {
                 getOrCreatePartDownloader(it)
             }
-//            println("created N parts = " + partDownloaderList.values.size)
         }
     }
 
     private fun clearPartDownloaderList() {
-//        thisLogger().info("create part downloaders")
-        parts.forEach {
-            destroyPartDownloader(it)
+        synchronized(partDownloaderList) {
+            parts.forEach {
+                destroyPartDownloader(it)
+            }
         }
     }
 
@@ -614,7 +612,8 @@ class HttpDownloadJob(
                         jobThrottler,
                     ),
                     strictMode = strictDownload,
-                    partSplitLock = partSplitLock
+                    partSplitLock = partSplitLock,
+                    minPartProvider = { downloadManager.settings.minPartSize }
                 ).also { partDownloader: HttpPartDownloader ->
                     partDownloader.onTooManyErrors = {
                         onPartHaveToManyError(it)
@@ -805,8 +804,11 @@ class HttpDownloadJob(
         }
     }
 
+    @Volatile
     private var lastSavedDownloadItem: HttpDownloadItem? = null
-    private var lastSavedParts: List<RangedPart>? = null
+
+    @Volatile
+    private var lastSavedParts: List<RangedPart> = emptyList()
 
     private suspend fun saveDownloadItem() {
         itemSaveLock.withLock {
@@ -829,9 +831,14 @@ class HttpDownloadJob(
         }
     }
 
-    override suspend fun saveState() {
+    override suspend fun actualSaveState() {
         saveDownloadItem()
         saveParts()
+    }
+
+    override suspend fun actualRestoreState() {
+        clearPartDownloaderList()
+        setParts(lastSavedParts.map { it.copy() })
     }
 
     fun getParts(): List<RangedPart> {

@@ -6,11 +6,17 @@ import ir.amirab.util.compose.StringSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-class SpeedLimitConfigurable(
+/**
+ * speed or size
+ * for speed we simply add a /s after the size
+ */
+class SizeConfigurable(
     title: StringSource,
     description: StringSource,
     backedBy: MutableStateFlow<Long>,
     describe: (Long) -> StringSource,
+    val isSpeed: Boolean = false,
+    range: LongRange = 0..Long.MAX_VALUE,
     enabled: StateFlow<Boolean> = DefaultEnabledValue,
     visible: StateFlow<Boolean> = DefaultVisibleValue,
 ) : BaseLongConfigurable(
@@ -18,7 +24,7 @@ class SpeedLimitConfigurable(
     description = description,
     backedBy = backedBy,
     describe = describe,
-    range = 0..Long.MAX_VALUE,
+    range = range,
     enabled = enabled,
     visible = visible,
 ) {

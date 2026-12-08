@@ -1,4 +1,5 @@
 import buildlogic.CiUtils
+import buildlogic.createCompileSdkVersion
 import buildlogic.versioning.convertToVersionCode
 import buildlogic.versioning.getAppName
 import buildlogic.versioning.getAppVersion
@@ -25,10 +26,12 @@ plugins {
     id(Plugins.aboutLibrariesAndroid)
 }
 android {
-    val compileSdkVersion = libs.versions.androidCompileSdk.get().toInt()
+    compileSdk {
+        version = createCompileSdkVersion(libs.versions.androidCompileSdk)
+    }
     defaultConfig {
         minSdk = 26
-        targetSdk = compileSdkVersion
+        targetSdk = compileSdk
         applicationId = getApplicationPackageName()
         versionCode = getAppVersion().convertToVersionCode()
         versionName = getAppVersionString()
@@ -36,7 +39,6 @@ android {
             abiFilters += "arm64-v8a"
         }
     }
-    compileSdk = compileSdkVersion
     namespace = "com.abdownloadmanager.android"
     signingConfigs {
         if (!testDebugKeystoreFile.isNullOrBlank()) {
@@ -84,6 +86,10 @@ dependencies {
     implementation(libs.aboutLibraries.core)
     implementation(libs.youtubedlAndroid.library)
     implementation(libs.youtubedlAndroid.ffmpeg)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.compose)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.zxing.core)
     implementation(project(":shared:app"))
     ksp(libs.arrow.opticKsp)
 }

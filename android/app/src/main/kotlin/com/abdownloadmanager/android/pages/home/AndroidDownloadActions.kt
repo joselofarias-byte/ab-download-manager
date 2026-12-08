@@ -33,8 +33,10 @@ class AndroidDownloadActions(
     queueManager: QueueManager,
     categoryManager: CategoryManager,
     openFile: (Long) -> Unit,
+    openWith: (Long) -> Unit,
     requestDelete: (List<Long>) -> Unit,
     onRequestShareFiles: (ids: List<CompletedDownloadItemState>) -> Unit,
+    requestShowQR: (List<Long>) -> Unit,
 ) : AbstractDownloadActions(
     scope = scope,
     downloadSystem = downloadSystem,
@@ -46,7 +48,9 @@ class AndroidDownloadActions(
     queueManager = queueManager,
     categoryManager = categoryManager,
     openFile = openFile,
+    openWith = openWith,
     requestDelete = requestDelete,
+    requestShowQR = requestShowQR,
 ) {
     val shareAction = simpleAction(
         title = Res.string.share.asStringSource(),
@@ -68,6 +72,7 @@ class AndroidDownloadActions(
     }
     private val extraMenu = buildMenu {
         +openFileAction
+        +openWithAction
         +shareAction
         separator()
         +reDownloadAction
@@ -76,9 +81,10 @@ class AndroidDownloadActions(
         +moveToCategoryAction
         separator()
         subMenu(Res.string.copy.asStringSource(), MyIcons.copy) {
-            +(copyDownloadLinkAction)
-            +(copyDownloadCredentialsAsJsonAction)
-            +(copyDownloadCredentialsAsCurlAction)
+            +copyDownloadLinkAction
+            +copyDownloadCredentialsAsJsonAction
+            +copyDownloadCredentialsAsCurlAction
+            +copyDownloadCredentialsAsQRAction
         }
         +editDownloadAction
         +fileChecksumAction

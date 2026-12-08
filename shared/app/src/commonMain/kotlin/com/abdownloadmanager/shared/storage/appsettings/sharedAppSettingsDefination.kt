@@ -1,11 +1,13 @@
 package com.abdownloadmanager.shared.storage.appsettings
 
+import com.abdownloadmanager.shared.storage.SpeedLimitMode
 import com.abdownloadmanager.shared.storage.SupportedSizeUnits
 import com.abdownloadmanager.shared.util.MaximumDownloadRetriesLimitation
 import com.abdownloadmanager.shared.util.schemakt.enum
 import io.github.amir1376.schemakt.S
 import io.github.amir1376.schemakt.schema.composite.TypeSafeObjectSchemaBuilder
 import io.github.amir1376.schemakt.schema.modifier.catch
+import io.github.amir1376.schemakt.schema.modifier.max
 import io.github.amir1376.schemakt.schema.modifier.min
 import io.github.amir1376.schemakt.schema.modifier.nullable
 import io.github.amir1376.schemakt.schema.modifier.range
@@ -14,6 +16,7 @@ import io.github.amir1376.schemakt.schema.primitive.float
 import io.github.amir1376.schemakt.schema.primitive.int
 import io.github.amir1376.schemakt.schema.primitive.long
 import io.github.amir1376.schemakt.schema.primitive.string
+import ir.amirab.downloader.DownloadSettings
 
 object BaseAppSettingsDefinition {
     context(builder: TypeSafeObjectSchemaBuilder<PlatformAppSettingsModel>)
@@ -48,7 +51,13 @@ object BaseAppSettingsDefinition {
             .catch(PlatformDefaultSettings::showDownloadProgressDialog)
         prop(IAppSettingsModel::showDownloadCompletionDialog) bind S.boolean()
             .catch(PlatformDefaultSettings::showDownloadCompletionDialog)
-        prop(IAppSettingsModel::speedLimit) bind S.long().min(0L).catch(PlatformDefaultSettings::speedLimit)
+        prop(IAppSettingsModel::useSpeedLimit) bind S.enum<SpeedLimitMode>()
+            .catch(PlatformDefaultSettings::useSpeedLimit)
+        prop(IAppSettingsModel::speedLimit) bind S.long().min(1L).catch(PlatformDefaultSettings::speedLimit)
+        prop(IAppSettingsModel::minPartSize) bind S.long()
+            .min(DownloadSettings.MIN_ALLOWED_MIN_PART_SIZE)
+            .max(DownloadSettings.MAX_ALLOWED_MIN_PART_SIZE)
+            .catch(PlatformDefaultSettings::minPartSize)
         prop(IAppSettingsModel::autoStartOnBoot) bind S.boolean().catch(PlatformDefaultSettings::autoStartOnBoot)
         prop(IAppSettingsModel::notificationSound) bind S.boolean().catch(PlatformDefaultSettings::notificationSound)
         prop(IAppSettingsModel::generalNotificationSound) bind S.string()
@@ -74,6 +83,8 @@ object BaseAppSettingsDefinition {
         prop(IAppSettingsModel::useCategoryByDefault) bind S.boolean()
             .catch(PlatformDefaultSettings::useCategoryByDefault)
         prop(IAppSettingsModel::userAgent) bind S.string().catch(PlatformDefaultSettings::userAgent)
+        prop(IAppSettingsModel::blockAddWhenLoading) bind S.boolean()
+            .catch(PlatformDefaultSettings::blockAddWhenLoading)
     }
 }
 

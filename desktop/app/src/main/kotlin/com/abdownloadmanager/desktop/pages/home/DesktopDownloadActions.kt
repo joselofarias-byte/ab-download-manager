@@ -14,6 +14,7 @@ import ir.amirab.util.compose.action.MenuItem
 import ir.amirab.util.compose.action.buildMenu
 import ir.amirab.util.compose.action.simpleAction
 import ir.amirab.util.compose.asStringSource
+import ir.amirab.util.osfileutil.FileUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -28,8 +29,10 @@ class DesktopDownloadActions(
     queueManager: QueueManager,
     categoryManager: CategoryManager,
     openFile: (Long) -> Unit,
+    openWith: (Long) -> Unit,
     requestDelete: (List<Long>) -> Unit,
     mainItem: StateFlow<Long?>,
+    requestShowQRCode: (List<Long>) -> Unit,
     private val openFolder: (Long) -> Unit,
 ) : AbstractDownloadActions(
     scope = scope,
@@ -41,8 +44,10 @@ class DesktopDownloadActions(
     queueManager = queueManager,
     categoryManager = categoryManager,
     openFile = openFile,
+    openWith = openWith,
     requestDelete = requestDelete,
     mainItem = mainItem,
+    requestShowQR = requestShowQRCode,
 ) {
     val openFolderAction = simpleAction(
         title = Res.string.open_folder.asStringSource(),
@@ -57,23 +62,27 @@ class DesktopDownloadActions(
 
     val menu: List<MenuItem> = buildMenu {
         +openFileAction
+        if (FileUtils.isOpenFileWithSupported) {
+            +openWithAction
+        }
         +openFolderAction
-        +(resumeAction)
+        +resumeAction
         +pauseAction
         separator()
-        +(deleteAction)
-        +(reDownloadAction)
+        +deleteAction
+        +reDownloadAction
         separator()
         +moveToQueueItems
         +moveToCategoryAction
         separator()
         subMenu(Res.string.copy.asStringSource(), MyIcons.copy) {
-            +(copyDownloadLinkAction)
-            +(copyDownloadCredentialsAsJsonAction)
-            +(copyDownloadCredentialsAsCurlAction)
+            +copyDownloadLinkAction
+            +copyDownloadCredentialsAsJsonAction
+            +copyDownloadCredentialsAsCurlAction
+            +copyDownloadCredentialsAsQRAction
         }
         +editDownloadAction
         +fileChecksumAction
-        +(openDownloadDialogAction)
+        +openDownloadDialogAction
     }
 }

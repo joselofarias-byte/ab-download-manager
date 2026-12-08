@@ -99,16 +99,19 @@ class AndroidSettingsComponent(
             ),
             ConfigurableGroup(
                 nestedConfigurable = listOf(
+                    CommonSettings.useSpeedLimitConfig(appRepository),
                     CommonSettings.speedLimitConfig(appRepository),
                     CommonSettings.threadCountConfig(appRepository),
                     CommonSettings.maxConcurrentDownloads(appRepository),
                     CommonSettings.maxDownloadRetryCount(appRepository),
                     CommonSettings.dynamicPartDownloadConfig(appRepository),
+                    CommonSettings.minPartSize(appRepository),
                 )
             ),
             ConfigurableGroup(
                 nestedConfigurable = listOf(
                     CommonSettings.perHostSettings(perHostSettingsPageManager),
+                    CommonSettings.blockAddWhenLoading(appSettings),
                 )
             ),
             ConfigurableGroup(
@@ -137,6 +140,7 @@ class AndroidSettingsComponent(
                 nestedConfigurable = listOf(
                     AndroidSettings.permissionSettings(permissionsPageManager),
                     AndroidSettings.ignoreBatteryOptimizations(),
+                    AndroidSettings.cameraPermission(),
                 )
             ),
 

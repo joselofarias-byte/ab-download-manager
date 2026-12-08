@@ -22,7 +22,7 @@ import com.abdownloadmanager.shared.ui.configurable.RenderSpinner
 import com.abdownloadmanager.desktop.ui.configurable.TitleAndDescription
 import com.abdownloadmanager.shared.ui.configurable.ConfigurableUiProps
 import com.abdownloadmanager.shared.ui.configurable.isConfigEnabled
-import com.abdownloadmanager.shared.ui.configurable.item.SpeedLimitConfigurable
+import com.abdownloadmanager.shared.ui.configurable.item.ToggleableSpeedLimitConfigurable
 import com.abdownloadmanager.shared.ui.widget.CheckBox
 import com.abdownloadmanager.shared.ui.widget.DoubleTextField
 import com.abdownloadmanager.shared.ui.widget.Text
@@ -33,17 +33,17 @@ import ir.amirab.util.datasize.SizeUnit
 import ir.amirab.util.datasize.SizeWithUnit
 import ir.amirab.util.datasize.asConverterConfig
 
-object SpeedLimitConfigurableRenderer : ConfigurableRenderer<SpeedLimitConfigurable> {
+object ToggleableSpeedLimitConfigurableRenderer : ConfigurableRenderer<ToggleableSpeedLimitConfigurable> {
     @Composable
     override fun RenderConfigurable(
-        configurable: SpeedLimitConfigurable,
+        configurable: ToggleableSpeedLimitConfigurable,
         configurableUiProps: ConfigurableUiProps
     ) {
         RenderSpeedConfig(configurable, configurableUiProps)
     }
 
     @Composable
-    private fun RenderSpeedConfig(cfg: SpeedLimitConfigurable, configurableUiProps: ConfigurableUiProps) {
+    private fun RenderSpeedConfig(cfg: ToggleableSpeedLimitConfigurable, configurableUiProps: ConfigurableUiProps) {
         val value by cfg.stateFlow.collectAsState()
         val setValue = cfg::set
 
@@ -87,7 +87,7 @@ object SpeedLimitConfigurableRenderer : ConfigurableRenderer<SpeedLimitConfigura
             configurableUiProps.modifier.padding(configurableUiProps.itemPaddingValues),
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TitleAndDescription(cfg, true)
+                    TitleAndDescription(cfg)
                 }
             },
             nestedContent = {
@@ -133,13 +133,7 @@ object SpeedLimitConfigurableRenderer : ConfigurableRenderer<SpeedLimitConfigura
                     enabled = enabled,
                     onValueChange = {
                         if (it) {
-                            setValue(
-                                SizeConverter.sizeToBytes(
-                                    SizeWithUnit(
-                                        256.0, currentUnit
-                                    )
-                                )
-                            )
+                            setValue(cfg.defaultSpeed(currentUnit))
                         } else {
                             setValue(0)
                         }

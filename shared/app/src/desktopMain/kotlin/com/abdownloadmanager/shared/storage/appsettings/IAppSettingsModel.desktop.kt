@@ -1,6 +1,7 @@
 package com.abdownloadmanager.shared.storage.appsettings
 
 import arrow.optics.optics
+import com.abdownloadmanager.shared.storage.SpeedLimitMode
 import com.abdownloadmanager.shared.storage.SupportedSizeUnits
 import io.github.amir1376.schemakt.S
 import io.github.amir1376.schemakt.schema.composite.TypeSafeObjectSchema
@@ -31,7 +32,9 @@ data class AppSettingsModel(
     override val useAverageSpeed: Boolean,
     override val showDownloadProgressDialog: Boolean,
     override val showDownloadCompletionDialog: Boolean,
+    override val useSpeedLimit: SpeedLimitMode,
     override val speedLimit: Long,
+    override val minPartSize: Long,
     override val autoStartOnBoot: Boolean,
     override val notificationSound: Boolean,
     override val generalNotificationSound: String,
@@ -49,6 +52,7 @@ data class AppSettingsModel(
     override val ignoreSSLCertificates: Boolean,
     override val useCategoryByDefault: Boolean,
     override val userAgent: String,
+    override val blockAddWhenLoading: Boolean,
 
     val mergeTopBarWithTitleBar: Boolean,
     val useNativeMenuBar: Boolean,
@@ -86,7 +90,9 @@ val DesktopSettingsSchema = S.typeSafeObject(
             useAverageSpeed = it[AppSettingsModel::useAverageSpeed],
             showDownloadProgressDialog = it[AppSettingsModel::showDownloadProgressDialog],
             showDownloadCompletionDialog = it[AppSettingsModel::showDownloadCompletionDialog],
+            useSpeedLimit = it[AppSettingsModel::useSpeedLimit],
             speedLimit = it[AppSettingsModel::speedLimit],
+            minPartSize = it[AppSettingsModel::minPartSize],
             autoStartOnBoot = it[AppSettingsModel::autoStartOnBoot],
             notificationSound = it[AppSettingsModel::notificationSound],
             generalNotificationSound = it[AppSettingsModel::generalNotificationSound],
@@ -104,6 +110,7 @@ val DesktopSettingsSchema = S.typeSafeObject(
             ignoreSSLCertificates = it[AppSettingsModel::ignoreSSLCertificates],
             useCategoryByDefault = it[AppSettingsModel::useCategoryByDefault],
             userAgent = it[AppSettingsModel::userAgent],
+            blockAddWhenLoading = it[AppSettingsModel::blockAddWhenLoading],
 
             mergeTopBarWithTitleBar = it[AppSettingsModel::mergeTopBarWithTitleBar],
             useNativeMenuBar = it[AppSettingsModel::useNativeMenuBar],

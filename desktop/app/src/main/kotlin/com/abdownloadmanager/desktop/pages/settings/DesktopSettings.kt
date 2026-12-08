@@ -1,6 +1,5 @@
 package com.abdownloadmanager.desktop.pages.settings
 
-import com.abdownloadmanager.desktop.repository.AppRepository
 import com.abdownloadmanager.desktop.storage.AppSettingsStorage
 import com.abdownloadmanager.desktop.ui.configurable.platform.item.FontConfigurable
 import com.abdownloadmanager.desktop.utils.renderapi.CustomRenderApi
@@ -8,11 +7,8 @@ import com.abdownloadmanager.desktop.utils.renderapi.RenderApi
 import com.abdownloadmanager.resources.Res
 import com.abdownloadmanager.shared.ui.configurable.item.BooleanConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.EnumConfigurable
-import com.abdownloadmanager.shared.ui.configurable.item.ProxyConfigurable
-import com.abdownloadmanager.shared.util.proxy.ProxyManager
-import com.abdownloadmanager.shared.util.proxy.ProxyMode
+import com.abdownloadmanager.shared.util.asToggledStringSource
 import ir.amirab.util.compose.asStringSource
-import ir.amirab.util.compose.asStringSourceWithARgs
 import ir.amirab.util.flow.createMutableStateFlowFromStateFlow
 import ir.amirab.util.platform.Platform
 import ir.amirab.util.platform.isMac
@@ -25,27 +21,19 @@ object DesktopSettings {
             description = Res.string.settings_compact_top_bar_description.asStringSource(),
             backedBy = appSettings.mergeTopBarWithTitleBar,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
 
     fun useNativeMenuBarConfig(appSettings: AppSettingsStorage): BooleanConfigurable? {
-        if (Platform.Companion.isMac().not()) return null
+        if (Platform.isMac().not()) return null
         return BooleanConfigurable(
             title = Res.string.settings_use_native_menu_bar.asStringSource(),
             description = Res.string.settings_use_native_menu_bar_description.asStringSource(),
             backedBy = appSettings.useNativeMenuBar,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -56,11 +44,7 @@ object DesktopSettings {
             description = Res.string.settings_use_system_tray_description.asStringSource(),
             backedBy = appSettings.useSystemTray,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -97,7 +81,7 @@ object DesktopSettings {
                 add(null)
                 addAll(customRenderApi.getSupportedRenderApiForThisPlatform())
             },
-            describe = {
+            itemTitle = {
                 it?.prettyName?.asStringSource()?: Res.string.default.asStringSource()
             }
         )

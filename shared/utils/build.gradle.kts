@@ -1,3 +1,5 @@
+import buildlogic.createCompileSdkVersion
+
 plugins {
     id(MyPlugins.kotlinMultiplatform)
     id(Plugins.Kotlin.serialization)
@@ -6,7 +8,9 @@ plugins {
 kotlin {
     jvm("desktop")
     android {
-        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        compileSdk {
+            version = createCompileSdkVersion(libs.versions.androidCompileSdk)
+        }
         namespace = "ir.amirab.util"
         minSdk = 26
     }
@@ -25,6 +29,9 @@ kotlin {
         val desktopMain = getByName("desktopMain")
         desktopMain.dependencies {
             api(libs.jna.platform)
+
+            api(libs.dbusJava.core)
+            runtimeOnly(libs.dbusJava.unixSocket)
         }
         androidMain.dependencies {
             implementation(libs.koin.core)

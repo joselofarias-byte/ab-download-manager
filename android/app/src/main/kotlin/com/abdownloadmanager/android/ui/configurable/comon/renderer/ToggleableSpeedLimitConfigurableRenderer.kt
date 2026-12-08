@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -23,26 +22,28 @@ import com.abdownloadmanager.shared.ui.configurable.ConfigurableRenderer
 import com.abdownloadmanager.shared.ui.configurable.ConfigurableUiProps
 import com.abdownloadmanager.shared.ui.configurable.RenderSpinner
 import com.abdownloadmanager.shared.ui.configurable.isConfigEnabled
-import com.abdownloadmanager.shared.ui.configurable.item.SpeedLimitConfigurable
+import com.abdownloadmanager.shared.ui.configurable.item.ToggleableSpeedLimitConfigurable
 import com.abdownloadmanager.shared.ui.widget.CheckBox
 import com.abdownloadmanager.shared.ui.widget.DoubleTextField
 import com.abdownloadmanager.shared.ui.widget.Text
 import com.abdownloadmanager.shared.util.LocalSpeedUnit
-import com.abdownloadmanager.shared.util.ui.theme.mySpacings
 import ir.amirab.util.datasize.SizeConverter
 import ir.amirab.util.datasize.SizeFactors
 import ir.amirab.util.datasize.SizeUnit
 import ir.amirab.util.datasize.SizeWithUnit
 import ir.amirab.util.datasize.asConverterConfig
 
-object SpeedLimitConfigurableRenderer : ConfigurableRenderer<SpeedLimitConfigurable> {
+object ToggleableSpeedLimitConfigurableRenderer : ConfigurableRenderer<ToggleableSpeedLimitConfigurable> {
     @Composable
-    override fun RenderConfigurable(configurable: SpeedLimitConfigurable, configurableUiProps: ConfigurableUiProps) {
+    override fun RenderConfigurable(
+        configurable: ToggleableSpeedLimitConfigurable,
+        configurableUiProps: ConfigurableUiProps
+    ) {
         RenderSpeedConfig(configurable, configurableUiProps)
     }
 
     @Composable
-    private fun RenderSpeedConfig(cfg: SpeedLimitConfigurable, configurableUiProps: ConfigurableUiProps) {
+    private fun RenderSpeedConfig(cfg: ToggleableSpeedLimitConfigurable, configurableUiProps: ConfigurableUiProps) {
         val value by cfg.stateFlow.collectAsState()
         val setValue = cfg::set
 
@@ -86,7 +87,7 @@ object SpeedLimitConfigurableRenderer : ConfigurableRenderer<SpeedLimitConfigura
             configurableUiProps.modifier.padding(configurableUiProps.itemPaddingValues),
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TitleAndDescription(cfg, true)
+                    TitleAndDescription(cfg)
                 }
             },
             nestedContent = {
@@ -132,13 +133,7 @@ object SpeedLimitConfigurableRenderer : ConfigurableRenderer<SpeedLimitConfigura
                     enabled = enabled,
                     onValueChange = {
                         if (it) {
-                            setValue(
-                                SizeConverter.sizeToBytes(
-                                    SizeWithUnit(
-                                        256.0, currentUnit
-                                    )
-                                )
-                            )
+                            setValue(cfg.defaultSpeed(currentUnit))
                         } else {
                             setValue(0)
                         }

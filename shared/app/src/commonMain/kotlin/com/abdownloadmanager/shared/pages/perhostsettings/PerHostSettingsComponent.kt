@@ -3,12 +3,13 @@ package com.abdownloadmanager.shared.pages.perhostsettings
 import arrow.core.prependTo
 import com.abdownloadmanager.shared.util.ThreadCountLimitation
 import com.abdownloadmanager.shared.ui.configurable.item.IntConfigurable
-import com.abdownloadmanager.shared.ui.configurable.item.SpeedLimitConfigurable
+import com.abdownloadmanager.shared.ui.configurable.item.ToggleableSpeedLimitConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.StringConfigurable
 import com.abdownloadmanager.shared.ui.configurable.ConfigurableGroup
 import com.abdownloadmanager.resources.Res
 import com.abdownloadmanager.shared.repository.BaseAppRepository
 import com.abdownloadmanager.shared.util.BaseComponent
+import com.abdownloadmanager.shared.util.EmptyStringSource
 import com.abdownloadmanager.shared.util.convertPositiveSpeedToHumanReadable
 import com.abdownloadmanager.shared.util.mvi.ContainsEffects
 import com.abdownloadmanager.shared.util.mvi.supportEffects
@@ -149,14 +150,14 @@ abstract class BasePerHostSettingsComponent(
                             }
                         ),
                         describe = {
-                            "".asStringSource()
+                            EmptyStringSource
                         }
                     ),
                 )
             ),
             ConfigurableGroup(
                 nestedConfigurable = listOf(
-                    SpeedLimitConfigurable(
+                    ToggleableSpeedLimitConfigurable(
                         title = Res.string.download_item_settings_speed_limit.asStringSource(),
                         description = Res.string.download_item_settings_speed_limit_description.asStringSource(),
                         backedBy = state.mapTwoWayStateFlow(
@@ -210,7 +211,7 @@ abstract class BasePerHostSettingsComponent(
                             }
                         ),
                         describe = {
-                            "".asStringSource()
+                            EmptyStringSource
                         }
                     ),
                     StringConfigurable(
@@ -225,7 +226,7 @@ abstract class BasePerHostSettingsComponent(
                             }
                         ),
                         describe = {
-                            "".asStringSource()
+                            EmptyStringSource
                         }
                     ),
                 )
@@ -244,7 +245,7 @@ abstract class BasePerHostSettingsComponent(
                             }
                         ),
                         describe = {
-                            "".asStringSource()
+                            EmptyStringSource
                         }
                     ),
                 )
