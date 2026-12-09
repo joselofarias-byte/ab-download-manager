@@ -227,9 +227,15 @@ class CompletionAckIntegrationTest {
     }
 
     @Test
-    fun corruptPayloadFailsValidationAndNeverSendsAck() = runBlocking {
+    fun corruptPayloadFailsValidationAndNeverSendsAck() = checkShaMismatch(userProvidesChecksum = false)
+
+    @Test
+    fun userChecksumMismatchPreventsAckEvenWhenServerChecksumMatches() = checkShaMismatch(userProvidesChecksum = true)
+
+    private fun checkShaMismatch(userProvidesChecksum: Boolean) = runBlocking {
         val realPayload = Random(7).nextBytes(256 * 1024)
         val wrongSha = "0".repeat(64)
+        val serverSha = if (userProvidesChecksum) sha256Hex(realPayload) else wrongSha
         val token = "tok_corrupt_1234567890abcdef"
         val ackCalled = AtomicBoolean(false)
 
@@ -239,7 +245,7 @@ class CompletionAckIntegrationTest {
         server.executor = executor
         server.createContext("/d/") { ex ->
             ex.responseHeaders.add("Accept-Ranges", "bytes")
-            ex.responseHeaders.add("X-Jolufa-SHA256", wrongSha)
+            ex.responseHeaders.add("X-Jolufa-SHA256", serverSha)
             ex.responseHeaders.add("X-Jolufa-Ack", "http://127.0.0.1:$port/ack/$token")
             val rangeHdr = ex.requestHeaders.getFirst("Range")
             var start = 0
@@ -291,6 +297,7 @@ class CompletionAckIntegrationTest {
                         link = "http://127.0.0.1:$port/d/$token/bad.apk",
                         folder = outDir.absolutePath,
                         name = "bad.apk",
+                        fileChecksum = if (userProvidesChecksum) "SHA-256:$wrongSha" else null,
                     ),
                     extraConfig = null,
                     onDuplicateStrategy = OnDuplicateStrategy.OverrideDownload,

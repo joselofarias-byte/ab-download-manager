@@ -726,7 +726,6 @@ class HttpDownloadJob(
         getDestination().flush()
         val userChecksum = CoreHashUtil.parseChecksumString(downloadItem.fileChecksum)
         val expectedSha256 = downloadItem.serverSha256
-            ?: CompletionAckValidator.extractSha256FromChecksumString(downloadItem.fileChecksum)
         val ackUrl = CompletionAckValidator.validateAckUrl(
             downloadUrl = downloadItem.link,
             candidateAckUrl = downloadItem.completionAckUrl,
@@ -760,7 +759,7 @@ class HttpDownloadJob(
                     throw ChecksumMismatchException(userChecksum.second.lowercase(), actualUserDigest)
                 }
             }
-            val digest = if (expectedSha256 != null || ackUrl != null) {
+            val digest = if (expectedSha256 != null || ackUrl != null || userChecksum?.first == "SHA-256") {
                 CompletionAckValidator.sha256OfFile(outputFile) { percent ->
                     _status.value = DownloadJobStatus.PreparingFile(percent)
                 }
@@ -771,6 +770,9 @@ class HttpDownloadJob(
         }
         if (expectedSha256 != null && !actualSha256.equals(expectedSha256, ignoreCase = true)) {
             throw ChecksumMismatchException(expectedSha256, actualSha256)
+        }
+        if (userChecksum?.first == "SHA-256" && !actualSha256.equals(userChecksum.second, ignoreCase = true)) {
+            throw ChecksumMismatchException(userChecksum.second.lowercase(), actualSha256)
         }
         if (ackUrl != null) {
             val payload = CompletionAckValidator.buildAckPayload(actualSha256, actualSize)
