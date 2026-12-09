@@ -1,49 +1,53 @@
 [versions]
 fastscrollerCore = "0.3.2"
-kotlin = "2.4.20"
-ksp = "2.3.10"
-compose = "1.12.0"
+kotlin = "2.5.0"
+ksp = "2.3.14"
+compose = "1.13.0"
 # don't remove it! It's used without using accessors!
 # This should be updated with [compose] version
-skiko = "0.150.1"
-kotlin-serialization = "1.11.0"
-okhttp = "5.5.0"
+skiko = "0.156.1"
+kotlin-serialization = "1.13.0"
+okhttp = "5.5.1"
 okio = "3.18.2"
 coroutines = "1.11.0"
 koin = "4.2.2"
 koinAnnotation = "4.2.2"
-decompose = "3.5.0"
-essenty = "2.6.0"
-buildConfig = "6.1.1"
+decompose = "3.6.2"
+essenty = "2.7.1"
+buildConfig = "6.1.2"
 changelog = "2.5.0"
-arrow = "2.2.3"
-datastore = "1.2.1"
-aboutLibraries = "15.2.0"
+arrow = "2.3.0.1"
+datastore = "1.3.0"
+aboutLibraries = "15.3.0"
 jna = "5.19.1"
+dbus-java = "5.2.0"
 datetime = "0.8.0"
-fileKit = "0.8.8"
+fileKit = "0.17.1"
 reorderable = "3.1.0"
 semver = "3.1.0"
-jgit = "7.3.0.202506031305-r"
+jgit = "7.8.1.202611041320-r"
 kotlinFileWatcher = "1.4.0"
-markdownRenderer = "0.45.0"
+markdownRenderer = "0.46.0"
 proxyVole = "2.0.2"
 jbrApi = "1.10.1"
-gradleVersions = "0.54.0"
-handlebars = "4.5.5"
-composeNativeTray = "2.1.6"
+gradleVersions = "0.67.0"
+handlebars = "4.5.8"
+composeNativeTray = "2.1.7"
 nucleus = "2.5.18"
 autoServiceKsp = "1.2.0"
 autoService = "1.1.1"
 kermit = "2.2.0"
-agp = "9.1.1"
-androidx-core = "1.19.0"
+agp = "9.3.3"
+androidx-core = "1.19.1"
 androidx-activity-compose = "1.13.0"
 slf4jApi = "2.0.20"
 kotlinRpc = "0.10.4"
-ktor = "3.6.0"
-clikit = "5.1.0"
-androidCompileSdk = "37"
+ktor = "3.6.2"
+clikit = "5.2.1"
+qrose = "1.3.1"
+androidxCamera = "1.7.0"
+zxing = "3.5.4"
+androidCompileSdk = "37.1"
 schemakt = "0.2.3"
 youtubedlAndroid = "0.18.1"
 
@@ -79,7 +83,8 @@ kotlin-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines
 kotlin-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 
 kotlin-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
-composeFileKit = { module = "io.github.vinceglb:filekit-compose", version.ref = "fileKit" }
+
+filekit-dialogs-compose = { module = "io.github.vinceglb:filekit-dialogs-compose", version.ref = "fileKit" }
 
 fastscroller-core = { module = "io.github.oikvpqya.compose.fastscroller:fastscroller-core", version.ref = "fastscrollerCore" }
 
@@ -102,6 +107,10 @@ aboutLibraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref
 
 jna-core = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+
+dbusJava-core = { module = "com.github.hypfvieh:dbus-java-core", version.ref = "dbus-java" }
+dbusJava-unixSocket = { module = "com.github.hypfvieh:dbus-java-transport-native-unixsocket", version.ref = "dbus-java" }
+
 pluginAndroidGradle = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 pluginComposeMultiplatform = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "compose" }
 pluginComposeCompiler = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
@@ -111,7 +120,7 @@ pluginChangeLog = { module = "org.jetbrains.intellij.plugins:gradle-changelog-pl
 pluginBuildConfig = { module = "com.github.gmazzo.buildconfig:plugin", version.ref = "buildConfig" }
 pluginKsp = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 pluginAboutLibraries = { module = "com.mikepenz.aboutlibraries.plugin:aboutlibraries-plugin", version.ref = "aboutLibraries" }
-pluginGradleVersions = { module = "com.github.ben-manes:gradle-versions-plugin", version.ref = "gradleVersions" }
+pluginGradleVersions = { module = "io.github.ben-manes:gradle-versions-plugin", version.ref = "gradleVersions" }
 
 arrow-core = { module = "io.arrow-kt:arrow-core", version.ref = "arrow" }
 arrow-optics = { module = "io.arrow-kt:arrow-optics", version.ref = "arrow" }
@@ -139,6 +148,13 @@ ktor-server-auth-core = { module = "io.ktor:ktor-server-auth", version.ref = "kt
 ktor-server-auth-apiKey = { module = "io.ktor:ktor-server-auth-api-key", version.ref = "ktor" }
 
 clikit = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikit" }
+
+qrose-qr = { module = "io.github.alexzhirkevich:qrose", version.ref = "qrose" }
+
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "androidxCamera" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "androidxCamera" }
+androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "androidxCamera" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 composeNativeTray = { module = "dev.nucleusframework:composenativetray", version.ref = "composeNativeTray" }
 nucleus-plugin = { module = "dev.nucleusframework:dev.nucleusframework.gradle.plugin", version.ref = "nucleus" }

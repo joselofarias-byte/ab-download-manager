@@ -60,6 +60,7 @@ import ir.amirab.downloader.destination.IncompleteFileUtil
 import ir.amirab.downloader.downloaditem.DownloadStatus
 import ir.amirab.downloader.downloaditem.IDownloadItem
 import ir.amirab.downloader.downloaditem.contexts.ResumedBy
+import ir.amirab.downloader.downloaditem.contexts.ResumingInfo
 import ir.amirab.downloader.downloaditem.contexts.User
 import ir.amirab.downloader.monitor.isDownloadActiveFlow
 import ir.amirab.downloader.queue.DefaultQueueInfo
@@ -645,7 +646,8 @@ class AppComponent(
             }
         }
         if (it is DownloadManagerEvents.OnJobStarting) {
-            if (appSettings.showDownloadProgressDialog.value) {
+            val isFirstAttempt = it.context[ResumingInfo]?.isFirstAttempt ?: true
+            if (isFirstAttempt && appSettings.showDownloadProgressDialog.value) {
                 openDownloadDialog(it.downloadItem.id)
             }
         }
@@ -732,6 +734,36 @@ class AppComponent(
                 NotificationType.Error,
             )
             println("Can't open file:${it.message}")
+        }
+    }
+
+    override suspend fun openDownloadItemWith(id: Long) {
+        val item = downloadSystem.getDownloadItemById(id)
+        if (item == null) {
+            sendNotification(
+                Res.string.open_with,
+                Res.string.cant_open_file.asStringSource(),
+                Res.string.download_item_not_found.asStringSource(),
+                NotificationType.Error,
+            )
+            return
+        }
+        openDownloadItemWith(item)
+    }
+
+    override suspend fun openDownloadItemWith(downloadItem: IDownloadItem) {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                FileUtils.openFileWith(downloadSystem.getDownloadFile(downloadItem))
+            }
+        }.onFailure {
+            sendNotification(
+                Res.string.open_with,
+                Res.string.cant_open_file.asStringSource(),
+                it.localizedMessage?.asStringSource() ?: Res.string.unknown_error.asStringSource(),
+                NotificationType.Error,
+            )
+            println("Can't open with file:${it.message}")
         }
     }
 

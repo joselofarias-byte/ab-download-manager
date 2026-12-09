@@ -5,6 +5,9 @@ import com.abdownloadmanager.shared.pagemanager.PerHostSettingsPageManager
 import com.abdownloadmanager.shared.repository.BaseAppRepository
 import com.abdownloadmanager.shared.storage.appsettings.BaseAppSettingsStorage
 import com.abdownloadmanager.shared.storage.IDNSSettingsStorage
+import com.abdownloadmanager.shared.storage.SpeedLimitMode
+import com.abdownloadmanager.shared.storage.asLongStringSource
+import com.abdownloadmanager.shared.storage.asShortStringSource
 import com.abdownloadmanager.shared.ui.configurable.item.BooleanConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.DnsConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.EnumConfigurable
@@ -13,19 +16,23 @@ import com.abdownloadmanager.shared.ui.configurable.item.IntConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.NavigatableConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.ProxyConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.SoundConfigurable
-import com.abdownloadmanager.shared.ui.configurable.item.SpeedLimitConfigurable
+import com.abdownloadmanager.shared.ui.configurable.item.SizeConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.StringConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.ThemeConfigurable
 import com.abdownloadmanager.shared.ui.theme.ThemeManager
 import com.abdownloadmanager.shared.util.ApiKeyUtil
+import com.abdownloadmanager.shared.util.EmptyStringSource
 import com.abdownloadmanager.shared.util.MaximumDownloadRetriesLimitation
 import com.abdownloadmanager.shared.util.ThreadCountLimitation
+import com.abdownloadmanager.shared.util.asToggledStringSource
+import com.abdownloadmanager.shared.util.convertPositiveSizeToHumanReadable
 import com.abdownloadmanager.shared.util.convertPositiveSpeedToHumanReadable
 import com.abdownloadmanager.shared.util.dns.DnsModes
 import com.abdownloadmanager.shared.util.notification.INotificationSound
 import com.abdownloadmanager.shared.util.proxy.ProxyManager
 import com.abdownloadmanager.shared.util.proxy.ProxyMode
 import com.abdownloadmanager.shared.util.ui.theme.DEFAULT_UI_SCALE
+import ir.amirab.downloader.DownloadSettings
 import ir.amirab.util.compose.StringSource
 import ir.amirab.util.compose.asStringSource
 import ir.amirab.util.compose.asStringSourceWithARgs
@@ -70,6 +77,7 @@ object CommonSettings {
             },
         )
     }
+
     fun maxConcurrentDownloads(appRepository: BaseAppRepository): IntConfigurable {
         return IntConfigurable(
             title = Res.string.settings_download_max_concurrent_downloads.asStringSource(),
@@ -115,11 +123,23 @@ object CommonSettings {
             description = Res.string.settings_dynamic_part_creation_description.asStringSource(),
             backedBy = appRepository.dynamicPartCreation,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
+            },
+        )
+    }
+
+    fun minPartSize(appRepository: BaseAppRepository): SizeConfigurable {
+        return SizeConfigurable(
+            title = Res.string.settings_min_part_size.asStringSource(),
+            description = Res.string.settings_min_part_size_description.asStringSource(),
+            backedBy = appRepository.minPartSize,
+            range = DownloadSettings.MIN_ALLOWED_MIN_PART_SIZE..DownloadSettings.MAX_ALLOWED_MIN_PART_SIZE,
+            isSpeed = false,
+            describe = {
+                convertPositiveSizeToHumanReadable(
+                    it,
+                    appRepository.sizeUnit.value
+                )
             },
         )
     }
@@ -130,11 +150,7 @@ object CommonSettings {
             description = Res.string.settings_use_server_last_modified_time_description.asStringSource(),
             backedBy = appRepository.useServerLastModifiedTime,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -145,11 +161,7 @@ object CommonSettings {
             description = Res.string.settings_append_extension_to_incomplete_downloads_description.asStringSource(),
             backedBy = appRepository.appendExtensionToIncompleteDownloads,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -160,11 +172,7 @@ object CommonSettings {
             description = Res.string.settings_use_sparse_file_allocation_description.asStringSource(),
             backedBy = appRepository.useSparseFileAllocation,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -175,11 +183,7 @@ object CommonSettings {
             description = Res.string.settings_track_deleted_files_on_disk_description.asStringSource(),
             backedBy = appRepository.trackDeletedFilesOnDisk,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -190,11 +194,7 @@ object CommonSettings {
             description = Res.string.settings_delete_partial_file_on_download_cancellation_description.asStringSource(),
             backedBy = appSettingsStorage.deletePartialFileOnDownloadCancellation,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -205,11 +205,7 @@ object CommonSettings {
             description = Res.string.settings_ignore_ssl_certificates_description.asStringSource(),
             backedBy = appSettingsStorage.ignoreSSLCertificates,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -223,8 +219,22 @@ object CommonSettings {
                 if (it.isBlank()) {
                     Res.string.disabled.asStringSource()
                 } else {
-                    "".asStringSource()
+                    EmptyStringSource
                 }
+            },
+        )
+    }
+    fun blockAddWhenLoading(appSettingsStorage: BaseAppSettingsStorage): BooleanConfigurable {
+        return BooleanConfigurable(
+            title = Res.string.settings_block_add_when_loading.asStringSource(),
+            description = Res.string.settings_block_add_when_loading_description.asStringSource(),
+            backedBy = appSettingsStorage.blockAddWhenLoading,
+            describe = {
+                if (it) {
+                    Res.string.enabled
+                } else {
+                    Res.string.disabled
+                }.asStringSource()
             },
         )
     }
@@ -235,11 +245,7 @@ object CommonSettings {
             description = Res.string.settings_use_category_by_default_description.asStringSource(),
             backedBy = appSettingsStorage.useCategoryByDefault,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -260,7 +266,7 @@ object CommonSettings {
                 CommonSizeConvertConfigs.BinaryBytes,
                 CommonSizeConvertConfigs.DecimalBytes,
             ),
-            describe = {
+            itemTitle = {
                 val sizeUnit = SizeUnit(
                     SizeFactors.FactorValue.Kilo,
                     it.baseSize,
@@ -289,7 +295,7 @@ object CommonSettings {
                 CommonSizeConvertConfigs.BinaryBits,
                 CommonSizeConvertConfigs.DecimalBits,
             ),
-            describe = {
+            itemTitle = {
                 val sizeUnit = SizeUnit(
                     SizeFactors.FactorValue.Kilo,
                     it.baseSize,
@@ -307,7 +313,7 @@ object CommonSettings {
             description = Res.string.settings_show_completion_dialog_description.asStringSource(),
             backedBy = settingsStorage.showDownloadCompletionDialog,
             describe = {
-                (if (it) Res.string.enabled else Res.string.disabled).asStringSource()
+                it.asToggledStringSource()
             },
         )
     }
@@ -318,7 +324,7 @@ object CommonSettings {
             description = Res.string.settings_show_download_progress_dialog_description.asStringSource(),
             backedBy = settingsStorage.showDownloadProgressDialog,
             describe = {
-                (if (it) Res.string.enabled else Res.string.disabled).asStringSource()
+                it.asToggledStringSource()
             },
         )
     }
@@ -333,20 +339,36 @@ object CommonSettings {
         )
     }
 
-    fun speedLimitConfig(appRepository: BaseAppRepository): SpeedLimitConfigurable {
-        return SpeedLimitConfigurable(
+    fun useSpeedLimitConfig(appRepository: BaseAppRepository): EnumConfigurable<SpeedLimitMode> {
+        return EnumConfigurable(
+            title = Res.string.settings_global_speed_limiter_enabled.asStringSource(),
+            description = Res.string.settings_global_speed_limiter_enabled_description.asStringSource(),
+            backedBy = appRepository.speedLimitMode,
+            possibleValues = SpeedLimitMode.entries,
+            itemTitle = {
+                it.asShortStringSource()
+            },
+            describe = {
+                it.asLongStringSource()
+            }
+        )
+    }
+
+    fun speedLimitConfig(appRepository: BaseAppRepository): SizeConfigurable {
+        return SizeConfigurable(
             title = Res.string.settings_global_speed_limiter.asStringSource(),
             description = Res.string.settings_global_speed_limiter_description.asStringSource(),
             backedBy = appRepository.speedLimiter,
+            enabled = appRepository.speedLimitMode.mapStateFlow {
+                it != SpeedLimitMode.Disabled
+            },
+            isSpeed = true,
+            range = 1..Long.MAX_VALUE,
             describe = {
-                if (it == 0L) {
-                    Res.string.unlimited.asStringSource()
-                } else {
-                    convertPositiveSpeedToHumanReadable(
-                        it,
-                        appRepository.speedUnit.value
-                    ).asStringSource()
-                }
+                convertPositiveSpeedToHumanReadable(
+                    it,
+                    appRepository.speedUnit.value
+                ).asStringSource()
             }
         )
     }
@@ -369,7 +391,7 @@ object CommonSettings {
             description = Res.string.settings_default_download_folder_description.asStringSource(),
             backedBy = appSettings.defaultDownloadFolder,
             validate = {
-                FileUtils.Companion.canWriteInThisFolder(it)
+                FileUtils.canWriteInThisFolder(it)
             },
             describe = {
                 Res.string
@@ -399,7 +421,7 @@ object CommonSettings {
                 2f,
             ),
             renderMode = EnumConfigurable.RenderMode.Spinner,
-            describe = {
+            itemTitle = {
                 val percent = (it * 100).roundToInt()
                 if (it == DEFAULT_UI_SCALE) {
                     StringSource.CombinedStringSource(
@@ -493,7 +515,7 @@ object CommonSettings {
         val allLanguages = languageManager.languageList.value
         return EnumConfigurable(
             title = Res.string.settings_language.asStringSource(),
-            description = "".asStringSource(),
+            description = EmptyStringSource,
             backedBy = createMutableStateFlowFromStateFlow(
                 flow = currentLanguageName.mapStateFlow { language ->
                     language?.let {
@@ -519,12 +541,12 @@ object CommonSettings {
                 }
             },
             possibleValues = listOf(null).plus(allLanguages),
-            describe = {
+            itemTitle = {
                 val isAuto = it == null
                 val language = it ?: languageManager.systemLanguageOrDefault
                 val languageName = language.nativeName
                 if (isAuto) {
-                    // always use english here!
+                    // always use English here!
                     "System ($languageName)".asStringSource()
                 } else {
                     languageName.asStringSource()
@@ -539,11 +561,7 @@ object CommonSettings {
             description = Res.string.settings_show_icon_labels_description.asStringSource(),
             backedBy = appSettings.showIconLabels,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -554,11 +572,7 @@ object CommonSettings {
             description = Res.string.settings_use_relative_date_time_description.asStringSource(),
             backedBy = appSettings.useRelativeDateTime,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             },
         )
     }
@@ -571,11 +585,7 @@ object CommonSettings {
             backedBy = appSettings.autoStartOnBoot,
             renderMode = BooleanConfigurable.RenderMode.Switch,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             }
         )
     }
@@ -587,14 +597,11 @@ object CommonSettings {
             backedBy = appSettings.notificationSound,
             renderMode = BooleanConfigurable.RenderMode.Switch,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             }
         )
     }
+
     fun generalNotificationSound(appSettings: BaseAppSettingsStorage): SoundConfigurable {
         return SoundConfigurable(
             title = Res.string.settings_notification_sound_general.asStringSource(),
@@ -647,11 +654,7 @@ object CommonSettings {
             backedBy = appRepository.apiEnabled,
             renderMode = BooleanConfigurable.RenderMode.Switch,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             }
         )
     }
@@ -680,11 +683,7 @@ object CommonSettings {
             backedBy = appRepository.apiAuthEnabled,
             renderMode = BooleanConfigurable.RenderMode.Switch,
             describe = {
-                if (it) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                it.asToggledStringSource()
             }
         )
     }
@@ -695,11 +694,7 @@ object CommonSettings {
             description = Res.string.settings_api_auth_key_description.asStringSource(),
             backedBy = appRepository.apiAuthKey,
             describe = {
-                if (ApiKeyUtil.isValidKey(it)) {
-                    Res.string.enabled.asStringSource()
-                } else {
-                    Res.string.disabled.asStringSource()
-                }
+                ApiKeyUtil.isValidKey(it).asToggledStringSource()
             },
         )
     }
@@ -737,6 +732,7 @@ object CommonSettings {
             }
         )
     }
+
     fun dnsConfig(dnsStorage: IDNSSettingsStorage): DnsConfigurable {
         return DnsConfigurable(
             title = Res.string.settings_dns.asStringSource(),

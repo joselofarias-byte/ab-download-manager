@@ -20,6 +20,8 @@ data class HttpDownloadItem(
     override var userAgent: String? = null,
 
     var serverETag: String? = null,
+    var serverSha256: String? = null,
+    var completionAckUrl: String? = null,
 
 //    IDownloadItem
     override var id: Long,
@@ -76,6 +78,8 @@ data class HttpDownloadItem(
             preferredConnectionCount = preferredConnectionCount,
             speedLimit = speedLimit,
             fileChecksum = fileChecksum,
+            serverSha256 = this.serverSha256,
+            completionAckUrl = this.completionAckUrl,
         )
     }
 
@@ -163,6 +167,8 @@ fun HttpDownloadItem.applyFrom(other: HttpDownloadItem) {
 
     contentLength = other.contentLength
     serverETag = other.serverETag
+    serverSha256 = other.serverSha256
+    completionAckUrl = other.completionAckUrl
 
     dateAdded = other.dateAdded
     startTime = other.startTime

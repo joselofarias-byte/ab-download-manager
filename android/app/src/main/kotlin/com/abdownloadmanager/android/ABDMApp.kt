@@ -6,7 +6,7 @@ import com.abdownloadmanager.android.di.Di
 import com.abdownloadmanager.android.util.ABDMAppManager
 import com.abdownloadmanager.android.util.AndroidGlobalExceptionHandler
 import com.abdownloadmanager.android.util.AppInfo
-import com.abdownloadmanager.android.util.ApplicationBackgroundTracker
+import com.abdownloadmanager.shared.ApplicationBackgroundTracker
 import com.abdownloadmanager.shared.repository.BaseAppRepository
 import com.abdownloadmanager.shared.util.appinfo.PreviousVersion
 import com.abdownloadmanager.shared.util.schemakt.initializeForABDM
@@ -21,6 +21,7 @@ class ABDMApp : Application(), KoinComponent {
     val appRepository: BaseAppRepository by inject()
     val previousVersion: PreviousVersion by inject()
     val scope: CoroutineScope by inject()
+    private val browserBridge: com.abdownloadmanager.android.integration.AndroidBrowserBridge by inject()
     override fun onCreate() {
         super.onCreate()
         AppInfo.init(this)
@@ -31,7 +32,7 @@ class ABDMApp : Application(), KoinComponent {
         )
         Di.boot(this)
         Schema.initializeForABDM()
-        ApplicationBackgroundTracker.startTracking(this)
+        ApplicationBackgroundTracker.boot(this)
         appRepository.boot()
         previousVersion.boot()
         Thread.setDefaultUncaughtExceptionHandler(
@@ -41,5 +42,6 @@ class ABDMApp : Application(), KoinComponent {
             )
         )
         appManager.boot()
+        browserBridge.boot()
     }
 }

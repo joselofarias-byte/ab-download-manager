@@ -46,7 +46,9 @@ abstract class AbstractDownloadActions(
     private val queueManager: QueueManager,
     private val categoryManager: CategoryManager,
     private val openFile: (Long) -> Unit,
+    private val openWith: (Long) -> Unit,
     private val requestDelete: (List<Long>) -> Unit,
+    private val requestShowQR: (List<Long>) -> Unit,
 ) {
     val defaultItem = combineStateFlows(
         selections,
@@ -86,6 +88,20 @@ abstract class AbstractDownloadActions(
             scope.launch {
                 val d = defaultItem.value ?: return@launch
                 openFile(d.id)
+            }
+        }
+    )
+
+    val openWithAction = simpleAction(
+        title = Res.string.open_with.asStringSource(),
+        icon = MyIcons.fileOpen,
+        checkEnable = defaultItem.mapStateFlow {
+            it?.statusOrFinished() is DownloadJobStatus.Finished
+        },
+        onActionPerformed = {
+            scope.launch {
+                val d = defaultItem.value ?: return@launch
+                openWith(d.id)
             }
         }
     )
@@ -214,12 +230,24 @@ abstract class AbstractDownloadActions(
             scope.launch {
                 val credentialsList = selections.value
                     .mapNotNull { downloadSystem.getDownloadItemById(it.id) }
-                    .filterIsInstance<HttpDownloadItem>()
-                    .map { HttpDownloadCredentials.from(it) }
-                ClipboardUtil.copy(DownloadCredentialsFromJson.asJson(credentialsList))
+
+                ClipboardUtil.copy(DownloadCredentialsFromJson.credentialsAsJson(credentialsList))
             }
         }
     )
+    val copyDownloadCredentialsAsQRAction = simpleAction(
+        title = Res.string.copy_as_x.asStringSourceWithARgs(
+            Res.string.copy_as_x_createArgs(
+                name = "QR Code"
+            )
+        ),
+        MyIcons.qrCode,
+        checkEnable = selections.mapStateFlow { it.isNotEmpty() }
+    ) {
+        selections.value.map { it.id }.let { ids ->
+            requestShowQR(ids)
+        }
+    }
 
     val openDownloadDialogAction = simpleAction(
         Res.string.show_properties.asStringSource(),

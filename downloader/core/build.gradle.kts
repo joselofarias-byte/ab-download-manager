@@ -1,3 +1,4 @@
+import buildlogic.createCompileSdkVersion
 
 plugins {
     id(MyPlugins.kotlinMultiplatform)
@@ -7,7 +8,9 @@ plugins {
 kotlin {
     jvm("desktop")
     android {
-        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        compileSdk {
+            version = createCompileSdkVersion(libs.versions.androidCompileSdk)
+        }
         namespace = "ir.amirab.downloader.core"
         minSdk = 26
     }
@@ -23,6 +26,12 @@ kotlin {
                 api(libs.okhttp.coroutines)
                 implementation(project(":shared:utils"))
                 api("io.lindstrom:m3u8-parser:0.29")
+            }
+        }
+        named("desktopTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation("junit:junit:4.13.2")
             }
         }
     }

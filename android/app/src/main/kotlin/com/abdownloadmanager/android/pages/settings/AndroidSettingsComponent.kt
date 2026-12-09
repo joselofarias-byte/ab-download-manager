@@ -27,6 +27,7 @@ class AndroidSettingsComponent(
     ctx
 ), KoinComponent {
     private val appSettings by inject<AppSettingsStorage>()
+    val browserBridge by inject<com.abdownloadmanager.android.integration.AndroidBrowserBridge>()
     //    private val pageStorage by inject<PageStatesStorage>()
     private val appRepository by inject<BaseAppRepository>()
     private val proxyManager by inject<ProxyManager>()
@@ -98,16 +99,19 @@ class AndroidSettingsComponent(
             ),
             ConfigurableGroup(
                 nestedConfigurable = listOf(
+                    CommonSettings.useSpeedLimitConfig(appRepository),
                     CommonSettings.speedLimitConfig(appRepository),
                     CommonSettings.threadCountConfig(appRepository),
                     CommonSettings.maxConcurrentDownloads(appRepository),
                     CommonSettings.maxDownloadRetryCount(appRepository),
                     CommonSettings.dynamicPartDownloadConfig(appRepository),
+                    CommonSettings.minPartSize(appRepository),
                 )
             ),
             ConfigurableGroup(
                 nestedConfigurable = listOf(
                     CommonSettings.perHostSettings(perHostSettingsPageManager),
+                    CommonSettings.blockAddWhenLoading(appSettings),
                 )
             ),
             ConfigurableGroup(
@@ -136,17 +140,20 @@ class AndroidSettingsComponent(
                 nestedConfigurable = listOf(
                     AndroidSettings.permissionSettings(permissionsPageManager),
                     AndroidSettings.ignoreBatteryOptimizations(),
+                    AndroidSettings.cameraPermission(),
                 )
             ),
 
-            // browser integration
-            // disabled for now
-//            ConfigurableGroup(
-//                nestedConfigurable = listOf(
-//                    CommonSettings.browserIntegrationEnabled(appRepository),
-//                    CommonSettings.browserIntegrationPort(appRepository)
-//                )
-//            )
+            ConfigurableGroup(
+                mainConfigurable = CommonSettings.browserIntegrationEnabled(appRepository),
+                nestedVisible = appRepository.apiEnabled,
+                nestedConfigurable = listOf(
+                    AndroidSettings.browserBridgePort(appSettings),
+                    CommonSettings.apiAuthKey(appRepository),
+                    AndroidSettings.copyBrowserBridgeKey(appSettings),
+                    AndroidSettings.browserInbox(browserBridge),
+                )
+            ),
         )
     )
 

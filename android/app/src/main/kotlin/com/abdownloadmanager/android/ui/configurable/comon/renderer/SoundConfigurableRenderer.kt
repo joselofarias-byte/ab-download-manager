@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.abdownloadmanager.android.ui.configurable.ConfigTemplate
-import com.abdownloadmanager.android.ui.configurable.NextIcon
 import com.abdownloadmanager.android.ui.configurable.SheetInput
 import com.abdownloadmanager.android.ui.configurable.TitleAndDescription
 import com.abdownloadmanager.resources.Res
@@ -22,6 +21,7 @@ import com.abdownloadmanager.shared.ui.configurable.ConfigurableUiProps
 import com.abdownloadmanager.shared.ui.configurable.item.SoundConfigurable
 import com.abdownloadmanager.shared.ui.widget.IconActionButton
 import com.abdownloadmanager.shared.ui.widget.Text
+import com.abdownloadmanager.shared.util.EmptyStringSource
 import com.abdownloadmanager.shared.util.div
 import com.abdownloadmanager.shared.util.notification.INotificationSound
 import com.abdownloadmanager.shared.util.notification.platformNotificationSound
@@ -52,7 +52,7 @@ object SoundConfigurableRenderer : ConfigurableRenderer<SoundConfigurable> {
                 .clickable { isOpened = true }
                 .padding(configurableUiProps.itemPaddingValues),
             title = {
-                TitleAndDescription(cfg, true)
+                TitleAndDescription(cfg)
             },
             value = {
                 Row(
@@ -72,7 +72,7 @@ object SoundConfigurableRenderer : ConfigurableRenderer<SoundConfigurable> {
                     }
                     IconActionButton(
                         MyIcons.resume,
-                        "".asStringSource(),
+                        EmptyStringSource,
                         onClick = {
                             platformNotificationSound().actualPlay(value)
                         }

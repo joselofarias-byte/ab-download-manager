@@ -12,8 +12,9 @@ import ir.amirab.downloader.downloaditem.hls.HLSResponseInfo
 import com.abdownloadmanager.shared.downloaderinui.hls.HlsItemToCredentialMapper
 import com.abdownloadmanager.shared.ui.configurable.item.FileChecksumConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.IntConfigurable
-import com.abdownloadmanager.shared.ui.configurable.item.SpeedLimitConfigurable
+import com.abdownloadmanager.shared.ui.configurable.item.ToggleableSpeedLimitConfigurable
 import com.abdownloadmanager.shared.ui.configurable.item.StringConfigurable
+import com.abdownloadmanager.shared.util.EmptyStringSource
 import com.abdownloadmanager.shared.util.SizeAndSpeedUnitProvider
 import com.abdownloadmanager.shared.util.ThreadCountLimitation
 import com.abdownloadmanager.shared.util.FileChecksum
@@ -59,7 +60,7 @@ class HLSEditDownloadInputs(
 ) {
 
     override val configurableList = listOf(
-        SpeedLimitConfigurable(
+        ToggleableSpeedLimitConfigurable(
             Res.string.download_item_settings_speed_limit.asStringSource(),
             Res.string.download_item_settings_speed_limit_description.asStringSource(),
             backedBy = editedDownloadItem.mapTwoWayStateFlow(
@@ -82,7 +83,7 @@ class HLSEditDownloadInputs(
                 map = {
                     it.fileChecksum?.let {
                         runCatching {
-                            FileChecksum.Companion.fromString(it)
+                            FileChecksum.fromString(it)
                         }.onFailure {
                             println(it.printStackTrace())
                         }.getOrNull()
@@ -92,7 +93,7 @@ class HLSEditDownloadInputs(
                     copy(fileChecksum = it?.toString())
                 }
             ),
-            describe = { "".asStringSource() }
+            describe = { EmptyStringSource }
         ),
         IntConfigurable(
             Res.string.settings_download_thread_count.asStringSource(),
@@ -130,7 +131,7 @@ class HLSEditDownloadInputs(
                 }
             ),
             describe = {
-                "".asStringSource()
+                EmptyStringSource
             }
         ),
         StringConfigurable(
@@ -145,7 +146,7 @@ class HLSEditDownloadInputs(
                 }
             ),
             describe = {
-                "".asStringSource()
+                EmptyStringSource
             }
         ),
         StringConfigurable(
@@ -160,7 +161,7 @@ class HLSEditDownloadInputs(
                 }
             ),
             describe = {
-                "".asStringSource()
+                EmptyStringSource
             }
         ),
         StringConfigurable(
@@ -175,7 +176,7 @@ class HLSEditDownloadInputs(
                 }
             ),
             describe = {
-                "".asStringSource()
+                EmptyStringSource
             }
         ),
     )

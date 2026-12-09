@@ -2,7 +2,10 @@ package ir.amirab.downloader.downloaditem
 
 import ir.amirab.downloader.DownloadManager
 import ir.amirab.downloader.destination.DownloadDestination
+import ir.amirab.downloader.downloaditem.contexts.ResumingInfo
+import ir.amirab.downloader.exception.DownloadIsInUnstableStateException
 import ir.amirab.downloader.utils.ExceptionUtils
+import ir.amirab.downloader.utils.throwIfCancelled
 import ir.amirab.util.suspendGuardedEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 
 abstract class DownloadJob(
@@ -29,6 +35,11 @@ abstract class DownloadJob(
     var activeDownloadScope: CoroutineScope? = null
     abstract fun getDestination(): DownloadDestination
     private val booted = suspendGuardedEntry()
+    private val completionStarted = AtomicBoolean(false)
+
+    protected fun resetCompletionGuard() {
+        completionStarted.set(false)
+    }
 
     protected val _status = MutableStateFlow<DownloadJobStatus>(DownloadJobStatus.IDLE)
     val status = _status.asStateFlow()
@@ -44,7 +55,29 @@ abstract class DownloadJob(
     abstract suspend fun reset()
     abstract suspend fun resume()
     abstract suspend fun pause(throwable: Throwable = CancellationException())
-    abstract suspend fun saveState()
+
+    // these are non-thread safe
+    // thread safety handled by [save/restore]State
+    abstract suspend fun actualSaveState()
+    abstract suspend fun actualRestoreState()
+
+    val saveLock = Mutex()
+    suspend fun saveState(): Result<Unit> {
+        return runCatching {
+            saveLock.withLock {
+                actualSaveState()
+            }
+        }.throwIfCancelled()
+    }
+    /**
+     * restore to a stable state, at a position that we are sure the download is saved properly
+     */
+    suspend fun restoreState() {
+        saveLock.withLock {
+            actualRestoreState()
+        }
+    }
+
     protected fun ensureBooted() {
         require(booted.isDone()) {
             "DownloadJob is not booted! Call boot() before using this object."
@@ -54,17 +87,32 @@ abstract class DownloadJob(
     protected fun startAutoSaver() {
         activeDownloadScope?.launch(Dispatchers.IO) {
             while (true) {
-                saveState()
+                saveState().onFailure {
+                    scope.launch {
+                        pause(DownloadIsInUnstableStateException(it))
+                    }
+                    break
+                }
                 delay(1.seconds)
             }
         }
     }
 
-    protected fun onDownloadResuming() {
+    /**
+     * [isFirstAttempt]: is this the first resume attempt or its after retry
+     */
+    protected fun onDownloadResuming(
+        isFirstAttempt: Boolean,
+    ) {
         _status.update {
             DownloadJobStatus.Resuming
         }
-        downloadManager.onDownloadResuming(downloadItem)
+        downloadManager.onDownloadResuming(
+            downloadItem,
+            ResumingInfo(
+                isFirstAttempt = isFirstAttempt
+            )
+        )
     }
 
     protected fun onDownloadResumed() {
@@ -80,17 +128,26 @@ abstract class DownloadJob(
             downloadItem.status = DownloadStatus.Error
         }
         _isDownloadActive.update { false }
-        saveState()
+        if (ExceptionUtils.isDownloadRestoreStateRequired(throwable)) {
+            restoreState()
+        } else {
+            saveState()
+        }
         downloadManager.onDownloadCanceled(downloadItem, throwable)
     }
 
     protected fun onDownloadFinished() {
+        if (!completionStarted.compareAndSet(false, true)) {
+            return
+        }
         scope.launch {
             try {
                 getDestination().onAllPartsCompleted {
                     _status.value = DownloadJobStatus.PreparingFile(it)
                 }
+                onAfterFileSavedAndBeforeComplete()
             } catch (e: Exception) {
+                completionStarted.set(false)
                 pause(e)
                 return@launch
             }
@@ -99,10 +156,16 @@ abstract class DownloadJob(
             _status.value = DownloadJobStatus.Finished
             _isDownloadActive.update { false }
             onDownloadFinishedBeforeSave()
-            saveState()
+            saveState().onFailure {
+                completionStarted.set(false)
+                pause(DownloadIsInUnstableStateException(it))
+                return@launch
+            }
             downloadManager.onDownloadFinished(downloadItem)
         }
     }
+
+    protected open suspend fun onAfterFileSavedAndBeforeComplete() {}
 
     open fun onDownloadFinishedBeforeSave() {}
     abstract fun getDownloadedSize(): Long
@@ -131,5 +194,6 @@ abstract class DownloadJob(
         updater: (IDownloadItem) -> Unit,
         extraConfig: DownloadJobExtraConfig?
     ): IDownloadItem
+
     abstract suspend fun extraConfigsReceived(config: DownloadJobExtraConfig)
 }

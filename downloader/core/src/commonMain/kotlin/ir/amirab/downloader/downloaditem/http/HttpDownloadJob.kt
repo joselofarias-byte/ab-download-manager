@@ -10,6 +10,7 @@ import ir.amirab.downloader.downloaditem.DownloadJobExtraConfig
 import ir.amirab.downloader.downloaditem.DownloadJobStatus
 import ir.amirab.downloader.downloaditem.DownloadStatus
 import ir.amirab.downloader.downloaditem.IDownloadItem
+import ir.amirab.downloader.exception.ChecksumMismatchException
 import ir.amirab.downloader.exception.DownloadValidationException
 import ir.amirab.downloader.exception.PrepareDestinationFailedException
 import ir.amirab.downloader.exception.FileChangedException
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -113,10 +115,13 @@ class HttpDownloadJob(
 
     override suspend fun reset() {
         pause()
+        resetCompletionGuard()
         clearPartDownloaderList()
         setParts(emptyList())
         downloadItem.contentLength = IDownloadItem.LENGTH_UNKNOWN
         downloadItem.serverETag = null
+        downloadItem.serverSha256 = null
+        downloadItem.completionAckUrl = null
         downloadItem.status = DownloadStatus.Added
         downloadItem.startTime = null
         downloadItem.completeTime = null
@@ -131,6 +136,7 @@ class HttpDownloadJob(
         if (isDownloadActive.value) {
             return
         }
+        resetCompletionGuard()
         _isDownloadActive.update { true }
         resumeWithNewScope(
             newActiveScope = createAndInitializeDownloadScope(),
@@ -161,7 +167,7 @@ class HttpDownloadJob(
                 onDownloadFinished()
                 return@launch
             }
-            onDownloadResuming()
+            onDownloadResuming(isInFirstResume)
             try {
                 fetchDownloadInfoAndValidate()
                 createPartsIfNotCreated()
@@ -310,8 +316,13 @@ class HttpDownloadJob(
     }
 
     fun getRequestedPartitionCount(): Int {
-        return downloadItem.preferredConnectionCount
+        val requested = downloadItem.preferredConnectionCount
             ?: downloadManager.settings.defaultThreadCount
+        return if (downloadItem.completionAckUrl != null) {
+            requested.coerceIn(1, 16)
+        } else {
+            requested
+        }
     }
 
     private suspend fun createPartsIfNotCreated() {
@@ -560,21 +571,19 @@ class HttpDownloadJob(
     }
 
 
-    @Synchronized
     private fun createPartDownloaderList() {
         synchronized(partDownloaderList) {
-            //        thisLogger().info("create part downloaders")
             parts.forEach {
                 getOrCreatePartDownloader(it)
             }
-//            println("created N parts = " + partDownloaderList.values.size)
         }
     }
 
     private fun clearPartDownloaderList() {
-//        thisLogger().info("create part downloaders")
-        parts.forEach {
-            destroyPartDownloader(it)
+        synchronized(partDownloaderList) {
+            parts.forEach {
+                destroyPartDownloader(it)
+            }
         }
     }
 
@@ -603,7 +612,8 @@ class HttpDownloadJob(
                         jobThrottler,
                     ),
                     strictMode = strictDownload,
-                    partSplitLock = partSplitLock
+                    partSplitLock = partSplitLock,
+                    minPartProvider = { downloadManager.settings.minPartSize }
                 ).also { partDownloader: HttpPartDownloader ->
                     partDownloader.onTooManyErrors = {
                         onPartHaveToManyError(it)
@@ -687,8 +697,95 @@ class HttpDownloadJob(
                 }
             }
         }
+        val headerSha256 = CompletionAckValidator.extractExpectedSha256(response.responseHeaders)
+        if (headerSha256 != null) {
+            val previousSha256 = downloadItem.serverSha256
+            if (previousSha256 != null && !previousSha256.equals(headerSha256, ignoreCase = true)) {
+                throw FileChangedException.ETagChangedException(previousSha256, headerSha256)
+            }
+            downloadItem.serverSha256 = headerSha256
+            if (downloadItem.fileChecksum.isNullOrBlank()) {
+                downloadItem.fileChecksum = "SHA-256:$headerSha256"
+            }
+        }
+        val rawAckUrl = response.responseHeaders.entries.firstOrNull {
+            it.key.equals("x-jolufa-ack", ignoreCase = true)
+        }?.value
+        CompletionAckValidator.validateAckUrl(
+            downloadUrl = downloadItem.link,
+            candidateAckUrl = rawAckUrl,
+            allowLoopbackHttp = CompletionAckValidator.allowLoopbackHttpForTests,
+        )?.let { validatedAckUrl ->
+            downloadItem.completionAckUrl = validatedAckUrl
+        }
 //            thisLogger().info("fetchDownloadInfoAndValidate :${response.code},${response.headers} ")
         saveState()
+    }
+
+    override suspend fun onAfterFileSavedAndBeforeComplete() {
+        getDestination().flush()
+        val userChecksum = CoreHashUtil.parseChecksumString(downloadItem.fileChecksum)
+        val expectedSha256 = downloadItem.serverSha256
+        val ackUrl = CompletionAckValidator.validateAckUrl(
+            downloadUrl = downloadItem.link,
+            candidateAckUrl = downloadItem.completionAckUrl,
+            allowLoopbackHttp = CompletionAckValidator.allowLoopbackHttpForTests,
+        )
+        if (expectedSha256 == null && ackUrl == null && userChecksum == null) {
+            return
+        }
+        val (actualSha256, actualSize) = withContext(Dispatchers.IO) {
+            val outputFile = getDestination().outputFile
+            if (!outputFile.exists() || !outputFile.isFile) {
+                throw ChecksumMismatchException("Output file does not exist after completion: ${outputFile.name}")
+            }
+            val size = outputFile.length()
+            if (downloadItem.contentLength >= 0L && size != downloadItem.contentLength) {
+                throw ChecksumMismatchException(
+                    "Downloaded file size mismatch: expected=${downloadItem.contentLength} actual=$size"
+                )
+            }
+            if (userChecksum != null && userChecksum.first != "SHA-256") {
+                val actualUserDigest = try {
+                    CoreHashUtil.fileHash(userChecksum.first, outputFile) { percent ->
+                        _status.value = DownloadJobStatus.PreparingFile(percent)
+                    }
+                } catch (e: Exception) {
+                    throw ChecksumMismatchException(
+                        "Failed to compute ${userChecksum.first} checksum: ${e.message ?: e::class.simpleName}"
+                    )
+                }
+                if (!actualUserDigest.equals(userChecksum.second, ignoreCase = true)) {
+                    throw ChecksumMismatchException(userChecksum.second.lowercase(), actualUserDigest)
+                }
+            }
+            val digest = if (expectedSha256 != null || ackUrl != null || userChecksum?.first == "SHA-256") {
+                CompletionAckValidator.sha256OfFile(outputFile) { percent ->
+                    _status.value = DownloadJobStatus.PreparingFile(percent)
+                }
+            } else {
+                ""
+            }
+            digest to size
+        }
+        if (expectedSha256 != null && !actualSha256.equals(expectedSha256, ignoreCase = true)) {
+            throw ChecksumMismatchException(expectedSha256, actualSha256)
+        }
+        if (userChecksum?.first == "SHA-256" && !actualSha256.equals(userChecksum.second, ignoreCase = true)) {
+            throw ChecksumMismatchException(userChecksum.second.lowercase(), actualSha256)
+        }
+        if (ackUrl != null) {
+            val payload = CompletionAckValidator.buildAckPayload(actualSha256, actualSize)
+            try {
+                val statusCode = client.postJson(ackUrl, payload)
+                if (statusCode in 200..299) {
+                    downloadItem.completionAckUrl = null
+                }
+            } catch (e: IOException) {
+                // Edge reverse proxy may tear down the connection immediately while closing the gate.
+                // Local artifact integrity is already verified on disk.
+            }
+        }
     }
 
     suspend fun cancelDownloadScope() {
@@ -730,8 +827,11 @@ class HttpDownloadJob(
         }
     }
 
+    @Volatile
     private var lastSavedDownloadItem: HttpDownloadItem? = null
-    private var lastSavedParts: List<RangedPart>? = null
+
+    @Volatile
+    private var lastSavedParts: List<RangedPart> = emptyList()
 
     private suspend fun saveDownloadItem() {
         itemSaveLock.withLock {
@@ -754,9 +854,14 @@ class HttpDownloadJob(
         }
     }
 
-    override suspend fun saveState() {
+    override suspend fun actualSaveState() {
         saveDownloadItem()
         saveParts()
+    }
+
+    override suspend fun actualRestoreState() {
+        clearPartDownloaderList()
+        setParts(lastSavedParts.map { it.copy() })
     }
 
     fun getParts(): List<RangedPart> {
